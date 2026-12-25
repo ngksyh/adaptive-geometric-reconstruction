@@ -1,0 +1,203 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>02-B1 · Interval weights and allocation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#132f3b;background:#f2f5f5;font:15px/1.6 "Microsoft YaHei",system-ui,sans-serif}
+header{background:#102f3a;color:white}main,nav{width:min(1210px,94%);margin:auto}nav,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+nav{padding:14px 0}a{color:#78e1d0}h1{font-size:26px;margin:18px 0 12px}h2{margin:0;font-size:17px}
+button,select,.file{font:inherit;border:1px solid #c7d9dc;background:white;border-radius:7px;color:inherit;cursor:pointer;padding:6px 10px;max-width:100%}
+button:hover,.file:hover,tr:hover{background:#e6f5f2}button#play{background:#02786d;color:white;border-color:transparent}
+input{accent-color:#007b70;flex:1;min-width:90px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:14px;margin:14px 0}
+section{padding:17px;background:white;border:1px solid #d6e1e4;border-radius:12px;min-width:0}
+small,.sub{font-size:13px;color:#516977;overflow-wrap:anywhere}
+#source{color:#bef1e7}nav .file{background:#21434d;border-color:#57727b}
+.teal{color:#00786e}.blue{color:#4165c9}.gold{color:#bb5005}
+canvas{width:100%;height:295px;display:block;margin:7px 0}#bars{height:136px}
+#policy{background:#e7f5f1;color:#045c56;padding:9px 12px;border-radius:7px;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 4px;border-bottom:1px solid #edf1f2}td:first-child,th:first-child{text-align:left}
+tr[data-i]{cursor:pointer}tr.active{background:#fff1df;color:#a54808}#detail{padding:10px 0;min-height:76px;font-size:14px}
+b{font-variant-numeric:tabular-nums}hr{border:0;border-top:1px solid #dfeaed;margin:15px 0}
+@media(max-width:890px){.grid{grid-template-columns:minmax(0,1fr)}canvas{height:235px}section{padding:12px}h1{font-size:21px}}
+#weights input{min-width:auto}#weights label{cursor:pointer;font-weight:600}#weights{margin:14px 0;gap:12px;justify-content:flex-start}#cross{height:235px}#matrix{overflow:auto}#matrix td,#matrix th{white-space:nowrap}#extension{background:#fff5e9;padding:10px 14px;border-radius:9px;margin:10px 0}#extension button{font-size:13px;margin:3px}#compareBlock{margin-top:14px}#views{color:#103442;font-size:14px}#jump{font-size:14px}
+#costBlock{margin:14px 0 28px}#costGrid{overflow-x:auto;margin:12px 0}
+#costGrid td,#costGrid th{white-space:nowrap;padding:9px 6px}
+#costGrid tr.focus{background:#eff8f6}#costGrid td.duration{font-weight:600;min-width:90px}
+#costGrid i{display:block;height:4px;border-radius:3px;margin-top:4px}
+#extraCost{color:#804309;background:#fff5e9;padding:10px;border-radius:7px}
+#costCaption{margin:10px 0}#costBlock small{display:block;margin-top:5px}
+@@MENUCSS@@
+header nav,header>div,.row{flex-wrap:wrap}header strong{white-space:normal}header select,main select{max-width:100%} .grid>*{min-width:0} #legend{line-height:1.8} th{white-space:nowrap} label select{margin-left:5px} #views{flex-shrink:0} </style>
+<header><nav><strong>Geometry Lab / 02-B1</strong><small id="source">Loading…</small><label class="file">Open replay<input type="file" id="file" accept=".json" hidden></label><a href="b1.html">Built-in</a>@@MENU@@</nav></header>
+<main>
+<div class="row"><h1>Interval weights and allocation</h1><select id="family" data-groups="Random peaks|Multiscale waves|Local replay" aria-label="Curve"></select></div>
+<div class="row"><label>Weight <select id="method"><option value="A">A · Width</option><option value="B">B · Chord</option><option value="C">C · Turning angle</option><option selected value="DT">DT · Root curvature</option><option value="F">F · Squared curvature</option></select></label>
+<label>Strategy <select id="mode"><option value="8">Batch of 8</option><option value="1">Sequential</option></select></label>
+<label><input style="min-width:auto" type="checkbox" id="compare" checked> Overlay sequential and batch runs</label>
+<select id="metric" aria-label="Error"><option value="max">Max height error</option><option value="rmse">Root mean square error</option><option value="haus">Discrete Hausdorff</option><option value="wcv">Weight CV</option><option value="ecv">Error CV</option></select></div>
+<div class="row" style="margin-top:10px"><a style="color:#06695e" href="#compareBlock">↓ Compare weights</a><a style="color:#06695e" href="#costBlock">↓ Work and time</a><button id="jump">Peak 06 · Extended to 1,001 samples</button></div>
+<div id="extension" hidden>DT extension · Center 0.66045, width 0.00503.<span id="diagnosis"></span><br>
+<button data-round="15">129 points</button><button data-round="71">Jump to sample 576</button><button data-round="124">1,001 points</button><button id="back">Back to five weights</button></div>
+<div class="grid">
+<section><div class="row"><h2>Polyline and new observations</h2><small>┄ Reference <span class="teal">━ Primary</span> <span class="blue">━ Overlay</span> <span class="gold">● New</span></small></div>
+<canvas id="plot"></canvas>
+<div class="row"><b id="count"></b><input id="round" type="range" min="0" max="15" value="2" aria-label="Round"><button id="prev">−</button><button id="play">Play</button><button id="next">＋</button></div>
+<div id="policy"></div>
+<div class="row"><h2>Current weights</h2><small id="sum"></small></div>
+<canvas id="bars"></canvas><div class="sub" id="formula"></div>
+</section>
+<section><h2>Equal budget</h2><div id="stats"></div>
+<hr><h2>Queries this round</h2><small>Select a row to highlight the original interval</small>
+<table><thead><tr><th>No.</th><th>x</th><th>Priority</th><th>Prediction residual</th></tr></thead><tbody id="events"></tbody></table>
+<div id="detail"></div><div id="res" class="sub"></div></section></div>
+<section><div class="row"><h2>by sample count</h2><small id="caption"></small></div><canvas id="trend" style="height:175px"></canvas>
+<small>Each round adds eight points. Sequential runs rescore after each query. Batch runs freeze weights, assign each slot to the largest weight per allocated subinterval, then space points evenly within each interval. Zero scores fall back to width. DT averages square roots of endpoint curvature. D in 02-A takes the square root after averaging. Reference values are for offline evaluation only. Distances use 2,049 grid points. A dash denotes an undefined coefficient of variation (CV).</small></section><p class="sub">Offline replay · Supports 02-B1-v1 replay.json · Drag the slider to change rounds</p>
+<section id="compareBlock"><div class="row"><h2>Compare weights</h2><select id="metric2" aria-label="Metric by weight"></select></div>
+<div class="sub" id="crossCaption"></div><div class="row" id="weights"></div>
+<canvas id="cross"></canvas><div id="matrix"></div>
+<small>Choose weights for the same curve and allocation rule. Orange marks the current sample count. Identical paths overlap. Scroll tables horizontally. Zero sits on the baseline. Missing values are blank.</small></section>
+<section id="costBlock">
+<div class="row"><h2>Work and time</h2><select id="costScope" aria-label="Timing scope"><option value="all">Median across cases</option><option value="one">Current curve</option></select></div>
+<details><summary style="cursor:pointer">Operation counts</summary><div class="sub">129 samples · Nine initial queries and 120 additions. Counts come from B1 loops and do not depend on timing.</div>
+<div style="overflow:auto"><table style="white-space:nowrap"><thead><tr><th>Allocation</th><th>Rescores</th><th>Weights</th><th>Candidates</th><th>Chord lengths</th><th>Curvature estimates</th></tr></thead><tbody id="work"></tbody></table></div>
+<small>Selection loop only. Each allocation scans candidates. Chord counts exclude lengths used inside curvature estimates. These counts measure different operations. The extension is excluded.</small></details><hr><h2>Recorded time · ms</h2>
+<p id="extraCost" hidden></p><div id="costCaption"></div><div id="costGrid"></div>
+<small>Times cover all 129 samples. Bars scale to the largest sampling total. Evaluation includes replay, interpolation and scoring. Disk access, reference setup and rendering are excluded.</small>
+<small>One timed run per trajectory using the B1 full scan. Medians are computed separately. Energy use was not measured.</small>
+</section></main>
+<script>
+@@MENUJS@@
+const $=id=>document.getElementById(id),num=x=>x==null?'—':Number(x.toPrecision(4)).toString(),teal='#00786e',blue='#4165c9',gold='#e77721';
+const names=['Line','Circular arc','Parabola','Sine','Gaussian','Multiple peaks','S-curve','Narrow peak'];
+let cases,timer,pin=0;
+let costKey='';
+function showCosts(){
+ if(!cases)return;
+ const key=$('family').value,all=$('costScope').value==='all',method=$('method').value;
+ const signature=[key,all,method].join('/');
+ if(signature===costKey)return;
+ $('work').innerHTML=[1,8].map(b=>{
+  let terms=0;for(let n=9;n<129;n+=b)terms+=n-1;
+  return '<tr><td>'+method+(b===1?' Sequential':' Batch')+'</td>'+[120/b,terms,terms*b,method==='A'?0:terms,['A','B'].includes(method)?0:terms-120/b].map(v=>'<td>'+v.toLocaleString('en-US')+'</td>').join('')+'</tr>'
+ }).join('');
+ costKey=signature;
+ const items=all?Object.entries(cases).filter(([id])=>id!=='extended06').map(([,v])=>v):[cases[key==='extended06'?'peak06':key]];
+ const median=v=>{v.sort((a,b)=>a-b);return (v[Math.floor((v.length-1)/2)]+v[Math.floor(v.length/2)])/2};
+ const rows=[];
+ for(const id of Object.keys(choices))for(const mode of ['1','8']){
+  const series=items.map(c=>c.runs[id+mode].ms);
+  if(!series.every(v=>Array.isArray(v)&&v.length===4&&v.every(x=>Number.isFinite(x)&&x>=0)))continue;
+  const values=[0,1,2,3].map(i=>median(series.map(v=>v[i])));
+  rows.push({id,mode,values,total:median(series.map(v=>v[0]+v[1]+v[2]))});
+ }
+ const extra=$('extraCost');
+ extra.hidden=key!=='extended06';
+ if(!extra.hidden){
+  const dt=cases.extended06.runs;
+  const fmt=v=>Number.isFinite(v)?(1000*v).toFixed(2)+' ms':'Unavailable';
+  extra.textContent='Peak 06 · Sampling time for 872 additional points · Sequential '+fmt(dt.DT1.extension_seconds)+' Batch '+fmt(dt.DT8.extension_seconds)+'. The table covers the original 129 points only.';
+ }
+ const scope=all?items.length+' cases · median':key==='extended06'?'Random peak 06':$('family').selectedOptions[0].textContent;
+ const pair=rows.filter(r=>r.id===method);
+ $('costCaption').textContent=scope+' · '+method+' '+choices[method][0]+(pair.length===2&&pair[1].total>0?' Sequential '+pair[0].total.toFixed(3)+' ms, batch '+pair[1].total.toFixed(3)+' ms, ratio '+(pair[0].total/pair[1].total).toFixed(2)+' ∶ 1':' · incomplete timing');
+ const max=Math.max(0,...rows.map(r=>r.total))||1;
+ $('costGrid').innerHTML=rows.length?'<table><thead><tr><th>Weight</th><th>Allocation</th><th>Sampling</th><th>Selection</th><th>Query</th><th>Update</th><th>Evaluation</th></tr></thead><tbody>'+rows.map(({id,mode,values,total})=>
+ '<tr class="'+(id===method?'focus':'')+'"><td style="color:'+choices[id][1]+'">'+id+' '+choices[id][0]+'</td><td>'+(mode==='1'?'Sequential':'Batch')+'</td><td class="duration">'+total.toFixed(3)+'<i style="width:'+100*total/max+'%;background:'+choices[id][1]+'"></i></td>'+values.map(x=>'<td>'+x.toFixed(3)+'</td>').join('')+'</tr>').join('')+'</tbody></table>':'Timing unavailable.';
+}
+$('costScope').onchange=showCosts;
+const choices={A:['Width','#445ed1'],B:['Chord','#d56817'],C:['Turn','#9348c7'],DT:['Root curvature',teal],F:['Squared curvature','#b63856']};
+$('metric2').innerHTML=$('metric').innerHTML;
+for(const [id,[title,color]] of Object.entries(choices)){
+ const label=document.createElement('label');label.style.color=color;
+ label.innerHTML='<input type="checkbox" checked value="'+id+'"> '+id+' '+title;
+ $('weights').append(label)
+}
+function crossWeights(b,r){
+ const extended=$('family').value==='extended06',key=extended?'peak06':$('family').value;
+ const round=Math.min(r,15),f=$('metric2').value;
+ const rows=[...$('weights').querySelectorAll('input:checked')].map(el=>[el.value,cases[key].runs[el.value+b].scores]);
+ const values=rows.flatMap(([id,ss])=>ss.map(t=>t[f])).filter(x=>x>0);
+ const isLog=values.length>0&&Math.max(...values)/Math.min(...values)>15;
+ const floor=isLog?Math.floor(Math.log10(Math.min(...values)))-1:0;
+ const top=isLog?Math.ceil(Math.log10(Math.max(...values))):Math.max(0,...values)*1.04||1;
+ const g=chart('cross',floor,top,9,129,isLog);
+ for(const [id,ss] of rows)g.line(ss.map(t=>[t.n,t[f]==null?null:isLog?(t[f]>0?Math.log10(t[f]):floor):t[f]]),choices[id][1],2.2);
+ g.line([[9+8*round,floor],[9+8*round,top]],gold,1,[4,3]);
+ $('crossCaption').textContent=(extended?'Peak 06 · Shared budget of 129 points':$('family').selectedOptions[0].textContent)+' · '+(b=='8'?'Batch':'Sequential')+' · '+(9+8*round)+' points · '+(isLog?'Log scale':'Linear scale');
+ $('matrix').innerHTML='<table><thead><tr><th>Weight</th><th>Max error</th><th>RMSE</th><th>Hausdorff</th><th>Weight CV</th><th>Error CV</th><th>First hit</th></tr></thead><tbody>'+rows.map(([id,ss])=>{
+ const t=ss[round];return '<tr><td style="color:'+choices[id][1]+'">'+id+' '+choices[id][0]+'</td>'+['max','rmse','haus','wcv','ecv'].map(m=>'<td>'+num(t[m])+'</td>').join('')+'<td>'+(cases[key].target?t.hit||'Miss':'—')+'</td></tr>'}).join('')+'</tbody></table>';
+}
+$('weights').onchange=$('metric2').onchange=()=>crossWeights($('mode').value,+$('round').value);
+function jump(){if(!cases.extended06){location.href='b1.html#peak06';location.reload();return}stop();$('family').value='extended06';go(124)}
+$('jump').onclick=jump;
+$('back').onclick=()=>{stop();$('family').value='peak06';go(15)};
+$('extension').onclick=e=>{if(e.target.dataset.round){stop();go(+e.target.dataset.round)}};
+
+function stop(){clearInterval(timer);timer=null;$('play').textContent='Play'}
+function load(obj,name){
+ costKey='';
+ if(obj.format!=='02-B1-v1'||!Object.keys(obj.cases).length)throw Error('Expected a 02-B1-v1 file');
+ stop();cases=obj.cases;$('source').textContent=name+(obj.seed!=null?' · seed '+obj.seed:'');$('family').replaceChildren();
+ for(const [i,k] of Object.keys(cases).entries())$('family').add(new Option(names[i]||k.replace('peak','Random peak ').replace('wave','Multiscale wave '),k));
+ if(obj.extended06){cases.extended06=obj.extended06;$('family').add(new Option('Peak 06 · 1,001 points','extended06'))}
+ $('family').value=cases.multi?'multi':Object.keys(cases)[0];if(obj.extended06&&location.hash==='#peak06')jump();else go(2)
+}
+function go(r){
+ $('family').dispatchEvent(new Event('sync-picker'));
+ const extended=$('family').value==='extended06';
+ $('method').disabled=extended;if(extended)$('method').value='DT';
+ $('round').max=extended?124:15;$('extension').hidden=!extended;$('jump').hidden=extended;
+ pin=extended&&r===71?6:0;$('round').value=r;draw()
+}
+function chart(id,lo,hi,x0=0,x1=1,log=false){
+ const c=$(id),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;
+ c.width=w*d;c.height=h*d;const g=c.getContext('2d');g.scale(d,d);
+ const X=x=>55+(w-71)*(x-x0)/(x1-x0),Y=y=>h-23-(h-36)*(y-lo)/(hi-lo||1);
+ g.font='11px monospace';g.fillStyle='#516977';g.textAlign='right';
+ for(let i=0;i<=4;i++){let v=lo+(hi-lo)*i/4;g.fillText(log?(i===0?"0":Number((10**v).toPrecision(2))):Number(v.toPrecision(2)),50,Y(v)+4);g.fillStyle='#e0eaeb';g.fillRect(55,Y(v),w-71,1);g.fillStyle='#516977'}
+ g.textAlign='center';for(let i=0;i<=4;i++){let x=x0+(x1-x0)*i/4;g.fillText(x,X(x),h-4)}
+ function line(arr,color,size=2,dash=[]){g.strokeStyle=color;g.lineWidth=size;g.setLineDash(dash);g.beginPath();for(let [x,y] of arr){if(y==null){g.stroke();g.beginPath()}else g.lineTo(X(x),Y(y))}g.stroke();g.setLineDash([])}
+ return {g,X,Y,line}
+}
+function draw(){
+ if(!cases)return;const item=cases[$('family').value],m=$('method').value,b=$('mode').value,r=+$('round').value,metric=$('metric').value,compare=$('compare').checked;
+ const run=item.runs[m+b],other=item.runs[m+(b=='8'?'1':'8')],s=run.scores[r],o=other.scores[r],ev=run.events[r-1]||[],e=ev[pin];
+ const points=z=>item.initial.concat(z.events.slice(0,r).flat().map(v=>v.slice(2,4))).sort((a,b)=>a[0]-b[0]);
+ const p=points(run),q=points(other),ys=item.truth.concat(p.map(v=>v[1]),q.map(v=>v[1])),low=Math.min(...ys),high=Math.max(...ys),pad=(high-low)*.07||.1;
+ const {g,X,Y,line}=chart('plot',low-pad,high+pad);
+ if(e){g.fillStyle='#fff4e6';g.fillRect(X(e[0]),12,X(e[1])-X(e[0]),$('plot').clientHeight-34)}
+ line(item.truth.map((y,i)=>[i/(item.truth.length-1),y]),'#364a58',1.6,[4,4]);if(compare)line(q,blue,1.6);line(p,teal);
+ function dot(x,y,c,h){g.fillStyle=c;g.beginPath();g.arc(X(x),Y(y),h,0,2*Math.PI);g.fill()}
+ p.forEach(([x,y])=>dot(x,y,teal,2.2));ev.forEach(v=>dot(v[2],v[3],gold,3.6));if(e){dot(e[2],e[3],'#803612',6);dot(e[2],e[3],'white',3)}
+ $('count').textContent='Round '+r+'  ·  '+s.n+' points';
+ $('policy').textContent=m+' · '+({A:'Horizontal gap',B:'Chord ℓ',C:'ℓ × mean endpoint curvature',DT:'ℓ × mean square root of curvature',F:'ℓ × mean squared curvature'})[m]+' / '+(b=='1'?'Rescore and bisect':'Freeze and divide by allocation')+(e?.[9]?' · zero-score fallback':'');
+ const h=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ let k=p.map((v,i)=>{let a=p[i-1],c=p[i+1];return !a||!c?0:2*Math.abs((v[0]-a[0])*(c[1]-v[1])-(v[1]-a[1])*(c[0]-v[0]))/(h(a,v)*h(v,c)*h(a,c))});
+ k[0]=k[1];k[k.length-1]=k[k.length-2];let alpha=({B:0,C:1,DT:.5,F:2})[m];
+ const weights=p.slice(1).map((v,i)=>m=='A'?v[0]-p[i][0]:h(v,p[i])*(k[i]**alpha+k[i+1]**alpha)/2);
+ const bars=chart('bars',0,Math.max(...weights)||1);
+ weights.forEach((v,i)=>{let x=bars.X(p[i][0]);bars.g.fillStyle=i%2?'#65b4a7':teal;bars.g.fillRect(x,bars.Y(v),Math.max(1,bars.X(p[i+1][0])-x-1),bars.Y(0)-bars.Y(v))});
+ $('sum').textContent='Total '+num(s.total)+' CV '+num(s.wcv);$('formula').textContent=item.formula;
+ $('stats').innerHTML='<p class="teal">Strategy '+(b=='8'?'Batch':'Sequential')+' <b>'+num(s[metric])+'</b></p><p class="blue">Overlay  '+(b=='1'?'Batch':'Sequential')+' <b>'+num(o[metric])+'</b></p><small>'+$('metric').selectedOptions[0].textContent+(item.target?' · Peak neighborhood · '+(s.hit?'hit at '+s.hit:'No hit yet'):'')+'</small>';
+ $('events').innerHTML=ev.map((v,i)=>'<tr data-i="'+i+'" class="'+(i==pin?'active':'')+'"><td>'+(s.n-7+i)+'</td><td>'+num(v[2])+'</td><td>'+num(v[5])+'</td><td>'+num(v[8])+'</td></tr>').join('');
+ $('detail').textContent=e?'Interval ['+num(e[0])+', '+num(e[1])+'], weight '+num(e[4])+'. At '+e[7]+'/'+e[6]+'  measured y = '+num(e[3])+'. ':'Nine evenly spaced points';
+ $('res').textContent='Mean residual '+num(s.meanres)+' Max '+num(s.maxres);
+ const seq=z=>z.scores.map(v=>[v.n,v[metric]]),a=seq(run),t=seq(other),top=Math.max(...a.concat(compare?t:[]).map(v=>v[1]))||1;
+ crossWeights(b,r);
+ showCosts();
+ if($('family').value==='extended06'){
+ const d=Math.min(...p.map(z=>Math.abs(z[0]-item.target[0])));
+ $('diagnosis').textContent='Nearest distance to peak '+num(d)+', about '+(d/item.target[1]).toFixed(2)+' widths. Left half '+p.filter(z=>z[0]<.5).length+' points.';
+ }
+ const trend=chart('trend',0,top*1.04,9,a.at(-1)[0]);if(compare)trend.line(t,blue);trend.line(a,teal);trend.line([[s.n,0],[s.n,top]],gold,1,[3,3]);$('caption').textContent=$('metric').selectedOptions[0].textContent+' · linear scale'
+}
+$('events').onclick=e=>{let tr=e.target.closest('tr');if(tr){stop();pin=+tr.dataset.i;draw()}};
+for(const id of ['family','method','mode','compare','metric'])$(id).onchange=()=>{stop();go(+$('round').value)};
+$('round').oninput=()=>{stop();go(+$('round').value)};
+for(const [id,delta] of [['prev',-1],['next',1]])$(id).onclick=()=>{stop();go(+$('round').value+delta)};
+$('play').onclick=()=>{if(timer)return stop();if($('round').value==$('round').max)go(0);$('play').textContent='Pause';timer=setInterval(()=>{go(+$('round').value+1);if($('round').value==$('round').max)stop()},650)};
+$('file').onchange=async e=>{let f=e.target.files[0];if(f)try{load(JSON.parse(await f.text()),f.name)}catch(err){alert(err.message)}e.target.value=''};
+window.onresize=draw;
+async function init(){let bytes=Uint8Array.from(atob('@@DATA@@'),x=>x.charCodeAt(0));load(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json(),'Built-in · 48 cases')}
+init()
+</script></html>

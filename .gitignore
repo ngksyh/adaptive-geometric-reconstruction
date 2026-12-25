@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+experiments/**/results/
+experiments/**/runs/
+/results.csv
+/*.png
+/lab/index.html
+/lab/b1.html
+/lab/b2.html
+/lab/b3a.html
+!/comparison.png

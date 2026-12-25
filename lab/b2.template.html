@@ -1,0 +1,150 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>02-B2 · Exploration and refinement</title>
+<style>@@CSS@@
+section{margin-bottom:12px}.grid section{margin:0}.scroll{overflow:auto}td,th{white-space:nowrap}
+#roll{height:180px}#policy{min-height:40px}#timing{line-height:2}#weights input{min-width:auto}
+#legend{font-size:13px}#compareBlock{margin-top:0}#notice{color:#b45012}
+@@MENUCSS@@
+header nav,header>div,.row{flex-wrap:wrap}header strong{white-space:normal}header select,main select{max-width:100%} .grid>*{min-width:0} #legend{line-height:1.8} th{white-space:nowrap} label select{margin-left:5px} #views{flex-shrink:0} </style>
+<header><nav><strong>Geometry Lab / 02-B2</strong><small id="source">Loading…</small>
+<label class="file">Open replay<input type="file" id="file" accept=".gz,.json" hidden></label>
+@@MENU@@</nav></header>
+<main><div class="row"><h1>Global exploration and local refinement</h1><select id="family" data-groups="Random peaks|Multiscale waves|Local replay" aria-label="Curve"></select></div>
+<div class="row"><label>Strategy <select id="method"></select></label><label>Overlay <select id="pair"></select></label><label>Trial <select id="rep"></select></label>
+<a style="color:#00675f" href="#compareBlock">↓ Compare</a> <a style="color:#00675f" href="#costs">↓ Time and work</a></div>
+<div id="notice"></div>
+<div class="row" id="example" style="margin-top:12px"><small>Peak 06 · Events</small><button id="found">Hit at sample 44</button><button id="miss">Adaptive miss · Trial 2</button></div>
+<div class="grid"><section><div class="row"><h2>Sampling path</h2><span id="legend">┄ Reference <span class="blue">━ Overlay</span> <span class="teal">● Refinement</span> <span class="gold">● Exploration</span></span></div>
+<canvas id="plot"></canvas>
+<div class="row"><b id="count"></b><input id="round" type="range" min="0" max="15" value="15" aria-label="Round"><button id="prev">−</button><button id="play">Play</button><button id="next">＋</button></div>
+<div id="policy"></div>
+<div class="row"><h2>Exploration share</h2><small>Green · target / Orange · observed</small></div>
+<canvas id="roll"></canvas><div class="sub" id="formula"></div>
+</section><section><h2>Equal budget</h2><div id="stats"></div>
+<hr><h2>Queries this round</h2><small>Select a query to inspect its interval and rationale</small>
+<table><thead><tr><th>No.</th><th>Reason</th><th>x</th><th>Prediction residual</th></tr></thead><tbody id="events"></tbody></table>
+<div id="detail"></div><div id="res" class="sub"></div></section></div>
+<section id="compareBlock"><div class="row"><h2>Same curve · Strategy comparison</h2>
+<select id="metric" aria-label="Metric"><option value="max">Max height error</option><option value="rmse">Root mean square error</option><option value="haus">Discrete Hausdorff</option><option value="gap">Max horizontal gap</option><option value="curves">Curvature estimates</option></select></div>
+<div id="weights" class="row"></div><canvas id="trend" style="height:205px"></canvas>
+<div class="scroll"><table><thead><tr><th>Current trial</th><th>Max error</th><th>RMSE</th><th>First hit</th><th>Explored</th></tr></thead><tbody id="matrix"></tbody></table></div>
+<small>The horizontal axis counts queries. The vertical scale is linear. Orange marks the round end. A and A1 overlap.</small></section>
+<section><div class="row"><h2>Current curve · 129 samples</h2><small>20 trials per random strategy, one per deterministic strategy</small></div>
+<div class="scroll"><table><thead><tr><th>Strategy</th><th>Peak hits</th><th>Median max error</th><th>Worst error</th><th>Mean explorations</th><th>Median time (ms)</th></tr></thead><tbody id="aggregate"></tbody></table></div>
+</section><section id="costs">
+ <div class="row"><h2>Time for 129 samples · ms</h2><select id="scope" aria-label="Timing scope"><option value="one">Current curve median</option><option value="rep">Current trial</option><option value="all">Median over 48 cases</option></select></div>
+ <p class="sub" id="timing"></p>
+ <div class="scroll"><table><thead><tr><th>Strategy</th><th>Sampling</th><th>Selection</th><th>Query</th><th>Update</th><th>Evaluation</th></tr></thead><tbody id="speed"></tbody></table></div>
+ <small>Column medians are independent. Sampling excludes evaluation. Missing times use a dash. The overview pools runs from 48 cases.</small>
+ <details><summary style="cursor:pointer">Operation counts by round</summary><div class="scroll"><table><thead><tr><th>Trial</th><th>Query</th><th>Interval scores</th><th>Chord lengths</th><th>Curvature estimates</th></tr></thead><tbody id="work"></tbody></table></div><small>Selection counts exclude internal lengths in curvature estimates from the chord column. Keep these operation types separate.</small></details>
+<small>Start with nine evenly spaced points. Predict before each new observation. R0–R3 weight chords by mean root curvature. A uses width and B uses chord length. Exploration uses the widest gap. Variant 1 bisects it. Variant 2 and R3 sample its central half uniformly. Exploration credits accumulate until a full slot is available. Every eight steps R3 adjusts the share by five percentage points within 5–50%, increasing if the maximum exploration residual exceeds 0.01 and decreasing otherwise. No exploration leaves it unchanged. Hits fall within one peak width. Offline evaluation uses 2,049 points.</small></section>
+</main><script>
+@@MENUJS@@
+const $=id=>document.getElementById(id),num=x=>x==null?'—':Number(x.toPrecision(4)).toString(),teal='#00786e',blue='#4165c9',gold='#e77721';
+const payload=@@DATA@@;
+const names=['Line','Circular arc','Parabola','Sine','Gaussian','Multiple peaks','S-curve','Narrow peak'];
+const choices={A:['Width','#4866c9'],B:['Chord','#ac551c'],R0:['Root curvature only','#9348c7'],A1:['Gap + 20% midpoint','#0f8497'],A2:['Gap + 20% random','#765526'],B1:['Chord + 20% midpoint','#9a467b'],B2:['Chord + 20% random','#445874'],R1:['Curvature + 20% midpoint',teal],R2:['Curvature + 20% random','#b63856'],R3:['Adaptive random','#4c7417']};
+let item,timer,pin=0,version=0;
+@@CHART@@
+function stop(){clearInterval(timer);timer=null;$('play').textContent='Play'}
+function go(r){pin=0;$('round').value=r;draw()}
+function path(code){const runs=item.runs[code];return runs[runs.length===1?0:+$('rep').value]}
+function state(run,r){
+ const p=item.initial.map(([x,y])=>[x,y,false]);let list=[];
+ for(const group of run.rounds.slice(0,r)){
+  list=group.events.map(([i,x,y,ex,priority,res,fb])=>{
+   const a=p[i][0],b=p[i+1][0];p.splice(i+1,0,[x,y,ex]);return {a,b,x,y,ex,priority,res,fb}
+  })
+ }
+ return {p,list}
+}
+function median(arr){arr.sort((x,y)=>x-y);let k=Math.floor(arr.length/2);return (arr[k]+arr[arr.length-1-k])/2}
+function row(v){return '<tr>'+v.map(x=>'<td>'+x+'</td>').join('')+'</tr>'}
+function aggregate(){
+ $('aggregate').innerHTML=Object.keys(choices).filter(code=>item.runs[code]).map(code=>{
+ const runs=item.runs[code],ss=runs.map(z=>z.scores.at(-1)),errs=ss.map(v=>v.max);
+ return row([code+' '+choices[code][0],item.target?ss.filter(v=>v.hit).length+'/'+ss.length:'—',num(median(errs)),num(Math.max(...errs)),num(ss.reduce((a,v)=>a+v.explore,0)/ss.length),num(median(runs.map(v=>v.ms[0]+v.ms[1]+v.ms[2])))])
+ }).join('');
+}
+const allTimes=@@TIMES@@;
+ function showCost(r){
+  const scope=$('scope').value,keys=Object.keys(choices).filter(k=>item.runs[k]);
+  $('work').innerHTML=keys.map(k=>{const t=path(k).scores[r];return row([k+' '+choices[k][0],t.n,t.scans,t.lengths,t.curves])}).join('');
+  const rows=keys.map(k=>{
+   const times=scope==='rep'?[path(k).ms]:item.runs[k].map(z=>z.ms);
+   const v=scope==='all'?allTimes[k]:[median(times.map(t=>t[0]+t[1]+t[2])),...[0,1,2,3].map(i=>times[0][i]==null?null:median(times.map(t=>t[i])))];
+   return [k,v]
+  });
+  const peak=Math.max(...rows.map(([,v])=>v[0]),.001);
+  $('speed').innerHTML=rows.map(([k,v])=>row([k+' '+choices[k][0],'<b>'+num(v[0])+'</b><i style="display:block;height:4px;width:'+v[0]*100/peak+'%;background:'+choices[k][1]+'"></i>',...v.slice(1).map(num)])).join('')
+ }
+ function draw(){
+ if(!item)return;
+ const r=+$('round').value,m=$('method').value,b=$('pair').value,run=path(m),s=run.scores[r],g=run.rounds[r-1],o=b?path(b):null;
+ $('example').hidden=item.key!=='peak06';
+ $('example').style.display=item.key==='peak06'?'flex':'none';
+ const {p,list}=state(run,r),q=o?state(o,r).p:[],e=list[pin];
+ const ys=item.truth.concat(p.map(v=>v[1]),q.map(v=>v[1])),lo=Math.min(...ys),hi=Math.max(...ys),pad=(hi-lo)*.07||.1;
+ const plot=chart('plot',lo-pad,hi+pad),{X,Y}=plot,ctx=plot.g;
+ if(e){ctx.fillStyle='#fff2e0';ctx.fillRect(X(e.a),12,X(e.b)-X(e.a),$('plot').clientHeight-34)}
+ plot.line(item.truth.map((y,i)=>[i/(item.truth.length-1),y]),'#253c47',1.7,[4,4]);if(q.length)plot.line(q,blue,1.7);plot.line(p,teal);
+ function dot(x,y,c,size){ctx.fillStyle=c;ctx.beginPath();ctx.arc(X(x),Y(y),size,0,2*Math.PI);ctx.fill()}
+ p.forEach(([x,y,ex])=>dot(x,y,ex?gold:teal,ex?3.8:2.1));
+ if(e){dot(e.x,e.y,'#172f39',6);dot(e.x,e.y,'white',3)}
+ $('count').textContent='Round '+r+'  ·  '+s.n+' points';
+ $('policy').textContent=choices[m][0]+' Explored '+s.explore+' · Max gap '+num(s.gap)+(item.target?' Peak neighborhood · '+(s.hit?'hit at '+s.hit:'Miss'):'');
+ $('stats').innerHTML='<p class="teal">'+m+' Max height error <b>'+num(s.max)+'</b></p>'+(o?'<p class="blue">'+b+' Max height error <b>'+num(o.scores[r].max)+'</b></p>':'')+'<small>Paired seed '+path('R2').seed+' · random runs only</small>';
+ const label=v=>v.ex?'Exploration':v.fb?'Fallback':m.startsWith('A')?'Gap':m.startsWith('B')?'Chord':'Curvature';
+ $('events').innerHTML=list.map((v,i)=>'<tr data-i="'+i+'" class="'+(i===pin?'active':'')+'"><td>'+(s.n-7+i)+'</td><td class="'+(v.ex?'gold':'teal')+'">'+label(v)+'</td><td>'+num(v.x)+'</td><td>'+num(v.res)+'</td></tr>').join('');
+ $('detail').textContent=e?label(e)+' · Interval ['+num(e.a)+', '+num(e.b)+'], score '+num(e.priority)+', relative position '+num(100*(e.x-e.a)/(e.b-e.a))+'%. ':'Nine evenly spaced points';
+ $('res').textContent='Exploration residuals · Mean '+num(g?.meanres)+' Max '+num(g?.maxres);
+ const roll=chart('roll',0,1,9,129);roll.line(run.rounds.map((z,i)=>[17+8*i,z.rate]),teal);roll.line(run.rounds.map((z,i)=>[17+8*i,z.events.filter(v=>v[3]).length/8]),gold,1.6,[3,3]);roll.line([[s.n,0],[s.n,1]],blue,1);
+ $('formula').textContent=item.formula;
+ const codes=[...$('weights').querySelectorAll('input:checked')].map(el=>el.value).filter(k=>item.runs[k]),metric=$('metric').value;
+ const top=Math.max(0,...codes.flatMap(c=>path(c).scores.map(v=>v[metric])))||1;
+ const trend=chart('trend',0,top*1.03,9,129);
+ $('matrix').innerHTML=codes.map(k=>{const z=path(k),t=z.scores[r];trend.line(z.scores.map(v=>[v.n,v[metric]]),choices[k][1],2);
+ return row([k+' '+choices[k][0],num(t.max),num(t.rmse),item.target?t.hit||'Miss':'—',t.explore])}).join('');
+ trend.line([[s.n,0],[s.n,top]],gold,1,[4,3]);
+ showCost(r);
+ $('timing').textContent='Total · Selection '+num(run.ms[0])+' ms, query '+num(run.ms[1])+' ms, update '+num(run.ms[2])+' ms. A, B and R0 use B1 timings. Implementations differ across runs.'
+}
+async function load(bytes,label){
+ stop();const id=++version;
+ const obj=bytes[0]===31?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json():JSON.parse(new TextDecoder().decode(bytes));
+ if(id!==version)return;
+ if(obj.format!=='02-B2-v1'||!obj.runs.R3)throw Error('Expected a B2 single-case replay');
+ item=obj;
+ for(const id of ['method','pair']){
+  const el=$(id);
+  for(const o of el.options)o.disabled=!!o.value&&!item.runs[o.value];
+  if(el.value&&!item.runs[el.value])el.value=id==='method'?'R1':'B'
+ }
+ for(const el of $('weights').querySelectorAll('input'))el.parentElement.hidden=!item.runs[el.value];
+ $('notice').textContent='';$('source').textContent=label+' · '+obj.key;
+ aggregate();go(+$('round').value)
+}
+function builtIn(){return load(Uint8Array.from(atob(payload[$('family').value]),x=>x.charCodeAt(0)),'Built-in')}
+async function init(){
+ Object.keys(payload).forEach((k,i)=>$('family').add(new Option(names[i]||k.replace('peak','Random peak ').replace('wave','Multiscale wave '),k)));
+ $('pair').add(new Option('None',''));
+ for(const [k,[title,color]] of Object.entries(choices)){
+  for(const id of ['method','pair'])$(id).add(new Option(k+' · '+title,k));
+  const label=document.createElement('label');label.style.color=color;
+  label.innerHTML='<input type="checkbox" checked value="'+k+'"> '+k+' '+title;$('weights').append(label)
+ }
+ for(let i=0;i<20;i++)$('rep').add(new Option((i+1)+' / 20',i));
+ $('family').value='peak06';$('method').value='R1';$('pair').value='B';
+ $('family').onchange=builtIn;
+ $('found').onclick=()=>{stop();$('method').value='R1';$('pair').value='R0';go(5);pin=2;draw()};
+ $('miss').onclick=()=>{stop();$('method').value='R3';$('pair').value='R2';$('rep').value=1;go(15)};
+ $('file').onchange=async e=>{const f=e.target.files[0];if(f)try{await load(new Uint8Array(await f.arrayBuffer()),f.name);$('family').selectedIndex=-1;$('family').dispatchEvent(new Event('sync-picker'))}catch(err){$('notice').textContent=err.message}e.target.value=''};
+ $('events').onclick=e=>{const row=e.target.closest('tr');if(row){stop();pin=+row.dataset.i;draw()}};
+ for(const id of ['weights','metric','method','rep','pair','scope'])$(id).onchange=()=>{stop();go(+$('round').value)};
+ $('round').oninput=()=>{stop();go(+$('round').value)};
+ for(const [id,d] of [['prev',-1],['next',1]])$(id).onclick=()=>{stop();go(+$('round').value+d)};
+ $('play').onclick=()=>{if(timer)return stop();if($('round').value==15)go(0);$('play').textContent='Pause';timer=setInterval(()=>{go(+$('round').value+1);if($('round').value==15)stop()},650)};
+ window.onresize=draw;await builtIn()
+}
+init()
+</script></html>
