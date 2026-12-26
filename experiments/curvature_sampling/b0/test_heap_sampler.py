@@ -61,7 +61,11 @@ class LocalUpdates(unittest.TestCase):
         self.assertEqual(segment_score(sampler.head, sampler.head.right, "DT"), 1.0)
         self.assertEqual(sampler.choose().left.x, 0.5)
 
+
+class Archives(unittest.TestCase):
     def test_saved_delta_restores_all_states(self):
+        if not (RESULTS / "events.jsonl").is_file():
+            self.skipTest(f"B0 archive not generated: {RESULTS / 'events.jsonl'}")
         with (RESULTS / "events.jsonl").open(encoding="utf-8") as stream:
             count = 0
             for (case_id, method), records in groupby(map(json.loads, stream),

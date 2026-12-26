@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "results"
 sys.path.insert(0, str(ROOT.parent / "b2"))
 from experiment import BASE, OUT as B2, REPS, SEED, Evaluator, assess, families, weights
+from geometry import interpolate_segment, leftmost_max_index, triangle_change
 
 POLICIES = ("A", "B", "R0", "R1", "R2", "S1", "S2")
 RANDOM = ("R2", "S1", "S2")
@@ -94,11 +95,11 @@ def sample(probe, code, seed):
                 eligible = (eligible_midpoints-xgrid[:-1] >= GAP) & (xgrid[1:]-eligible_midpoints >= GAP)
                 if not eligible.any():
                     raise ArithmeticError("No interval satisfies minimum spacing")
-                if not eligible[int(w.argmax())]:
+                if not eligible[leftmost_max_index(w)]:
                     rejected += 1
                 fallback = not w[eligible].any()
                 active = widths if fallback else w
-                i = int(np.where(eligible, active, -np.inf).argmax())
+                i = leftmost_max_index(np.where(eligible, active, -np.inf))
                 priority = float(active[i])
                 fraction = rng.uniform(.25, .75) if explore and code == "R2" else .5
                 x = float(xgrid[i] + widths[i]*fraction)
@@ -106,7 +107,7 @@ def sample(probe, code, seed):
                     raise ArithmeticError("Directed proposal violates spacing")
             a, ya = p[i]
             b, yb = p[i+1]
-            prediction = ya + (yb-ya)*((x-a)/(b-a))
+            prediction = interpolate_segment(x,a,ya,b,yb)
             decision += clock()-start
             start = clock()
             _, y = probe(x)
@@ -157,7 +158,7 @@ def diagnostics(initial, rounds, code, enrich=False):
                 count[z] += 1
                 last[z] = len(points)
                 kind = category(code, explore)
-                g = (b-a)*residual/2
+                g = triangle_change(b-a,residual)
                 if kind == "global":
                     last_global[z], since_global[z] = len(points), 0.
                 elif since_global[z] is not None:

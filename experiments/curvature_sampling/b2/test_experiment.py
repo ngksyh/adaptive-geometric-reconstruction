@@ -12,8 +12,8 @@ from experiment import (
 class B2(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.saved = json.loads((B1 / "replay.json").read_text("utf8"))["cases"]
         cls.cases = {key: height for key, _, height, _ in families()}
+        cls.targets = {key: target for key, _, _, target in families()}
 
     def test_unrepresentable_intervals_never_win(self):
         left = float(np.nextafter(0.5, 0.0))
@@ -78,8 +78,9 @@ class B2(unittest.TestCase):
             self.assertEqual(group["maxres"], max(residuals, default=None))
             if code == "R3" and residuals:
                 quota = min(10, quota + 1) if max(residuals) > 0.01 else max(1, quota - 1)
-        base, fine = Evaluator(height, 2049), Evaluator(height, 4097)
-        scores = assess(self.saved[case], rounds, code, base, fine, None)
+        base, fine = Evaluator(height, 129), Evaluator(height, 257)
+        record = {"initial": observed[:9], "target": self.targets[case]}
+        scores = assess(record, rounds, code, base, fine, None)
         self.assertEqual([score["n"] for score in scores], list(range(9, 130, 8)))
         self.assertIn("fine_haus", scores[-1])
         return scores
@@ -95,17 +96,26 @@ class B2(unittest.TestCase):
                 if code != "R3":
                     self.assertEqual(scores[-1]["explore"], 24)
 
-    def test_baseline_and_original_assessment_guard(self):
-        height, record = self.cases["narrow"], self.saved["narrow"]
+    def test_original_assessment_guard(self):
+        record = {"initial": [(i / 8, 0.) for i in range(9)], "target": None}
+        rounds = [{"events": [[0, 0., 0., False, 0., 0., False]]}]
+        height = self.cases["line"]
+        with self.assertRaises(AssertionError):
+            assess(record, rounds, "R0", Evaluator(height, 17), None, None)
+
+
+class Archives(unittest.TestCase):
+    def test_reused_baselines(self):
+        archive = B1 / "replay.json"
+        if not archive.is_file():
+            self.skipTest(f"B1 archive not generated: {archive}")
+        record = json.loads(archive.read_text("utf8"))["cases"]["narrow"]
         for code in ("A", "B", "R0"):
             rounds, _, old = baseline(record, code)
             scores = assess(record, rounds, code, None, None, old)
             self.assertEqual(scores[-1]["n"], 129)
             self.assertEqual(scores[-1]["hit"], old[-1]["hit"])
             self.assertEqual(scores[-1]["max"], old[-1]["max"])
-        rounds[0]["events"][0][1] = record["initial"][rounds[0]["events"][0][0]][0]
-        with self.assertRaises(AssertionError):
-            assess(record, rounds, "R0", Evaluator(height, 17), None, None)
 
 
 if __name__ == "__main__":

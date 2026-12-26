@@ -7,6 +7,7 @@ import scipy
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT.parent/'b1'))
 from study import families, weights, SEED, Evaluator, OUT as B1
+from geometry import interpolate_segment, leftmost_max_index
 OUT=ROOT/'results'
 BASE=20261226
 REPS=20
@@ -19,7 +20,7 @@ def choose_interval(points, scores):
     x = points[:, 0]
     fallback = not scores.any()
     active = np.diff(x) if fallback else scores
-    i = int(active.argmax())
+    i = leftmost_max_index(active)
     if np.nextafter(x[i], x[i+1]) < x[i+1]:
         return i, active[i], fallback
 
@@ -28,7 +29,7 @@ def choose_interval(points, scores):
         raise ArithmeticError("No interval has a representable interior coordinate")
     fallback = not scores[eligible].any()
     active = np.diff(x) if fallback else scores
-    i = int(np.where(eligible, active, -np.inf).argmax())
+    i = leftmost_max_index(np.where(eligible, active, -np.inf))
     return i, active[i], fallback
 
 
@@ -65,7 +66,7 @@ def run_policy(probe,code,seed,*,local=None):
             u=rng.uniform(.25,.75) if explore and code in ('R2','R3') else .5
             (a,ya),(b,yb)=p[i:i+2]
             x=interior_coordinate(a,b,u)
-            prediction=ya+(yb-ya)*((x-a)/(b-a))
+            prediction=interpolate_segment(x,a,ya,b,yb)
             selection+=clock()-start
             start=clock()
             point=probe(x)

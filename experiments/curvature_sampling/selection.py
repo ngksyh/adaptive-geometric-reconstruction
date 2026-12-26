@@ -1,23 +1,10 @@
 """Sampling scores built from ordered observations or supplied node curvature."""
 
 import numpy as np
+from geometry import chord_lengths, leftmost_max_index, menger
 
 
 METHODS = ("A", "B", "C", "D", "E")
-
-
-def menger(points):
-    """Nonnegative three-point curvature, with the nearest value at each end."""
-    points = np.asarray(points, dtype=float)
-    left = points[1:-1] - points[:-2]
-    right = points[2:] - points[1:-1]
-    chord = points[2:] - points[:-2]
-    determinant = np.abs(left[:, 0] * right[:, 1] - left[:, 1] * right[:, 0])
-    lengths = np.linalg.norm(left, axis=1) * np.linalg.norm(right, axis=1)
-    denominator = lengths * np.linalg.norm(chord, axis=1)
-    interior = np.divide(2 * determinant, denominator, out=np.zeros_like(determinant),
-                         where=denominator > 0)
-    return np.pad(interior, 1, mode="edge")
 
 
 def select(points, method, node_curvature=None):
@@ -26,7 +13,7 @@ def select(points, method, node_curvature=None):
     k = np.asarray(node_curvature) if method == "E" else menger(points)
     differences = np.diff(points, axis=0)
     widths = differences[:, 0]
-    lengths = np.linalg.norm(differences, axis=1)
+    lengths = chord_lengths(differences)
     mean_k = (k[:-1] + k[1:]) / 2
     if method == "A":
         scores = widths
@@ -37,4 +24,4 @@ def select(points, method, node_curvature=None):
     fallback = not np.any(scores)
     if fallback:
         scores = widths
-    return k, scores, int(np.argmax(scores)), bool(fallback)
+    return k, scores, leftmost_max_index(scores), bool(fallback)

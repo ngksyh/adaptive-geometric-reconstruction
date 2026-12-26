@@ -1,6 +1,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+/.repro/
 experiments/**/results/
 experiments/**/runs/
 /results.csv

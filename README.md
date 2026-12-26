@@ -140,14 +140,45 @@ Can recent local model changes help decide when to revisit an area? Can we retai
 
 ## Reproduction
 
-Use Python 3.12.5 with the recorded package versions. Run commands from the repository root. The first comparison reads the saved CSV and requires only the standard library.
+Use Python 3.12.5 with the recorded package versions. Run commands from the repository root. The comparison reads the committed CSV and requires only the standard library.
 
 ~~~sh
 python compare.py
 python -m pip install -r requirements.txt
 ~~~
 
-To regenerate all experiments and the English offline viewers, run the commands below in order in a fresh working copy. The scripts write local outputs and can replace previous generated files. The archived tables under data remain separate. Rebuilding all random trials can take several minutes. Timing and memory depend on the machine.
+### Shared geometry and regression checks
+
+[Shared geometry functions](experiments/curvature_sampling/geometry.py) cover chord length, three-point curvature, linear interpolation, area change and leftmost tie-breaking. Each strategy retains its original scoring rule. During migration, [the archive check](experiments/curvature_sampling/check_geometry_archives.py) matched 8,760 insertions across 73 selected historical trajectories. This checks numerical compatibility on those runs, not a guarantee for every input.
+
+### Test a fresh copy
+
+Either command runs the data-free tests for 01, 02-A, B0, B1, B2 and B3a. They check small in-memory trajectories and require no generated archives. Each stage runs in its own Python process so that historical scripts with the same module names remain independent.
+
+~~~sh
+python -m unittest discover
+python run_all.py --quick
+~~~
+
+Archive checks are kept out of the quick suite. When a historical test file is run directly, its archive tests report a skip with the missing path if the input has yet to be generated. Use explicit audit mode when a missing archive should fail the command.
+
+### Reproduce a stage
+
+~~~sh
+python run_all.py --experiment b3a --dry-run
+python run_all.py --experiment 02a --panel 02a --output .repro/first-02a
+python run_all.py --audit 02a --archive-root .repro/first-02a
+~~~
+
+Use `--experiment 01|02a|b0|b1|b2|b3a` for one stage and its prerequisites. For example, B3a regenerates B1, then B2, before running B3a. Dry-run prints installed and recorded dependency versions, commands and artifact dependencies without creating output. Each actual reproduction copies the existing scripts and viewer templates into a fresh directory under `.repro/`, or to the new directory named by `--output`. It stops at the first failure and prints the run directory for inspection.
+
+Use `--full` for the full 01–B3a sequence including the B1 and B2 supplements. Add `--panel 02a|b1|b2|b3a` for a selected viewer, repeat the option for several, or use `--panel all` for all four. A viewer can also be requested on its own and automatically schedules its data and any required supplement. Generated viewers are in the run directory under `lab/`. Their menu links to the requested viewers only. The guide uses copies of the published tables in `data/`. Regenerated results stay under `experiments/`. Rebuilding all random trials can take several minutes. Timing and memory depend on the machine.
+
+Audit mode reads an existing source and data directory and reports missing inputs as errors. With no stage argument, it checks all stages. The B1 audit compares against the 02-A replay and needs both archives in the same directory.
+
+### Original script commands
+
+The individual commands below are retained for historical reproduction. Run them in a separate disposable working copy. They write to fixed paths and can replace previous generated files. In particular, the legacy root `experiment.py` overwrites root outputs. It is excluded from `run_all.py --full`. The archived tables under `data/` remain separate.
 
 ~~~sh
 python experiment.py

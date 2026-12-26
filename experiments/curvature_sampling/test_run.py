@@ -69,6 +69,9 @@ class Geometry(unittest.TestCase):
 
 class Artifacts(unittest.TestCase):
     def test_panel_and_event_replay(self):
+        for name in ("replay.json", "events.jsonl", "checkpoints.csv"):
+            if not (RESULTS / name).is_file():
+                self.skipTest(f"02-A archive not generated: {RESULTS / name}")
         with (RESULTS / "replay.json").open(encoding="utf-8") as stream:
             replay = json.load(stream, parse_constant=lambda value: self.fail(value))
         self.assertEqual(list(replay), list(CASES))

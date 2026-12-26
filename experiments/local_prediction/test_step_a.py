@@ -71,6 +71,9 @@ class Formulas(unittest.TestCase):
 
 class Replay(unittest.TestCase):
     def test_saved_event_chain_and_costs(self):
+        for name in ("events.jsonl", "candidates.csv"):
+            if not (OUTPUT / name).is_file():
+                self.skipTest(f"01 archive not generated: {OUTPUT / name}")
         with (OUTPUT / "events.jsonl").open(encoding="utf-8") as stream:
             events = [json.loads(line) for line in stream]
         with (OUTPUT / "candidates.csv").open(encoding="utf-8", newline="") as stream:

@@ -8,7 +8,7 @@ import scipy
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from cases import CASES, gaussian
-from selection import menger
+from geometry import chord_lengths, interpolate_segment, leftmost_max_index, menger
 from run import Evaluator
 
 SEED = 20261225
@@ -35,7 +35,7 @@ def weights(p, method):
     v = np.diff(p,axis=0)
     if method=="A":
         return v[:,0]
-    length = np.linalg.norm(v,axis=1)
+    length = chord_lengths(v)
     if method=="B":
         return length
     density = menger(p)**POWERS[method]
@@ -50,7 +50,7 @@ def plan(p, method, size):
     parts = np.ones(len(w),dtype=int)
     allocations = []
     for _ in range(size):
-        i = int(np.argmax(active/parts))
+        i = leftmost_max_index(active/parts)
         allocations.append((i,int(parts[i]),float(active[i]/parts[i])))
         parts[i] += 1
     result = []
@@ -59,7 +59,7 @@ def plan(p, method, size):
         x = a+(b-a)*(j/int(parts[i]))
         if not a<x<b:
             raise ArithmeticError("unrepresentable interval")
-        pred = ya + (yb-ya)*((x-a)/(b-a))
+        pred = interpolate_segment(x,a,ya,b,yb)
         result.append((a,b,x,pred,w[i],priority,int(parts[i]),j,fallback))
     return result
 
