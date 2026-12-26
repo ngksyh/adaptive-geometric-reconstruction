@@ -6,6 +6,8 @@ A narrow peak makes the trade-off visible. With 129 samples, a curvature rule mi
 
 ![Uniform bisection had lower median error on waves. Curvature with widest-gap checks had lower median error on narrow peaks.](comparison.png)
 
+**Explore the results offline.** [Download the repository ZIP](https://github.com/ngksyh/adaptive-geometric-reconstruction/archive/refs/heads/main.zip), extract it, and open **docs/b3a.html** in a modern browser. Select **Versions and reports** for 02-A, B1, B2 and the study guide. All four viewers include the recorded data. No Python installation or server is needed. GitHub displays HTML as source in the file browser.
+
 [Study data](data/b3a-final.csv) · [Compare the strategies](compare.py) · [Build the offline viewers](#reproduction)
 
 ## What the experiments measure
