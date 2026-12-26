@@ -1,5 +1,7 @@
 # Adaptive geometric reconstruction
 
+**[Open the interactive lab](https://ngksyh.github.io/adaptive-geometric-reconstruction/)** · [Latest experiment · 02-B3a](https://ngksyh.github.io/adaptive-geometric-reconstruction/b3a.html) · [Study guide](https://ngksyh.github.io/adaptive-geometric-reconstruction/guide.html)
+
 How should we spend the next measurement? We can refine a bend we already see, or check a gap where a feature might be hiding. This project studies that choice through small, reproducible experiments.
 
 A narrow peak makes the trade-off visible. With 129 samples, a curvature rule missed six of twenty peaks. Reserving every fifth new sample for the widest gap found all twenty. On twelve of the fourteen curves where curvature alone found the peak, it also achieved a smaller final error than the rule with reserved checks.
