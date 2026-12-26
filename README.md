@@ -67,7 +67,7 @@ This suggests two different targets. Equal turning angles favor equal increments
 **Further reading.** Monika Ludwig, [*Asymptotic Approximation of Convex Curves; the Hausdorff Metric Case* (PDF)](https://dmg.tuwien.ac.at/ludwig/haus.pdf). Equation (1) credits L. Fejes Tóth for the leading term. For a closed, twice continuously differentiable planar convex curve with positive curvature, the best inscribed polygon with at most $n$ vertices has asymptotic Hausdorff error
 
 $$
-\delta_H \sim \frac{1}{8n^2}\left(\int_C \sqrt{\kappa(s)}\,ds\right)^2.
+\delta_H \sim \frac{1}{8n^2}\left(\int_C \sqrt{ |\kappa|}ds\right)^2.
 $$
 
 Ludwig studies higher-order terms under stronger assumptions. The vertex count here describes an optimal approximation of a given curve. It does not bound the number of queries needed to discover unknown features.
